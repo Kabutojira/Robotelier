@@ -136,7 +136,6 @@ def test_workflows_are_offline_for_prs_serialized_and_never_transfer_audio() -> 
     assert "pull_request" in workflows["ci.yml"][True]
     for name in ("research.yml", "publish.yml", "recover.yml"):
         assert workflows[name]["concurrency"]["group"] == "robotelier-write"
-        assert workflows[name][True]["schedule"][0]["timezone"] == "Europe/Rome"
         assert "pull_request" not in workflows[name][True]
     ci_text = (root / ".github/workflows/ci.yml").read_text()
     assert "secrets." not in ci_text
@@ -174,7 +173,9 @@ def test_workflows_are_offline_for_prs_serialized_and_never_transfer_audio() -> 
 
 def test_workflow_schedules_match_contract() -> None:
     root = Path(__file__).resolve().parents[2] / ".github/workflows"
-    expected = {"research.yml": "17 3 * * *", "publish.yml": "7 5 * * *", "recover.yml": "17 6 * * *"}
+    research = yaml.safe_load((root / "research.yml").read_text())
+    assert set(research[True]) == {"workflow_dispatch"}
+    expected = {"publish.yml": "7 5 * * *", "recover.yml": "17 6 * * *"}
     for name, cron in expected.items():
         workflow = yaml.safe_load((root / name).read_text())
         assert workflow[True]["schedule"] == [{"cron": cron, "timezone": "Europe/Rome"}]

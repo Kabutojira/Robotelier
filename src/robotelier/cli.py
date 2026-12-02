@@ -14,7 +14,7 @@ from decimal import Decimal
 from pathlib import Path
 from typing import Any
 
-from robotelier import __version__
+from robotelier import __version__, c0
 from robotelier.agent_runner import (
     configure_home,
     harness_finish,
@@ -356,6 +356,15 @@ def _parser() -> argparse.ArgumentParser:
         return {choice: sub.add_parser(choice) for choice in choices}
 
     actions("config", ["validate"])
+    c0_commands = actions("c0", ["ingest", "readback"])
+    for item in c0_commands.values():
+        item.add_argument("--endpoint", required=True, help="explicit HTTPS C0 instance base URL")
+        item.add_argument("--space-id", required=True, help="explicit C0 space UUID")
+        item.add_argument("--text-file", type=Path, required=True)
+    c0_commands["ingest"].add_argument("--title", required=True)
+    c0_commands["ingest"].add_argument("--idempotency-key", required=True)
+    c0_commands["ingest"].add_argument("--media-type", choices=("text/markdown", "text/plain"), default="text/markdown")
+    c0_commands["readback"].add_argument("--version-id", required=True)
     schema = actions("schema", ["validate"])
     schema["validate"].add_argument("--strict", action="store_true")
     credential = actions("credential", ["bootstrap", "restore", "seal", "verify"])
@@ -849,6 +858,16 @@ def main(argv: list[str] | None = None) -> int:
     arguments = list(sys.argv[1:] if argv is None else argv)
     parser = _parser()
     args = parser.parse_args(arguments)
+    if args.group == "c0":
+        try:
+            if os.environ.get("ROBOTELIER_AUDIT_RUN_ID") or os.environ.get("ROBOTELIER_AUDIT_OPERATION_ID"):
+                raise ContractError("C0 commands are operator-only, not available in audited agent operations")
+            receipt = c0.execute(args)
+        except ContractError as exc:
+            _print({"status": "blocked", "error": str(exc)})
+            return 2
+        _print(receipt)
+        return 0 if receipt["status"] == "verified" else 2
     try:
         root = repository_root()
     except ContractError as exc:
